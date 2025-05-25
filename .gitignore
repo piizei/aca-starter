@@ -1,0 +1,60 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Testing
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Environment variables
+.env
+!.env.example
+
+# Azure Storage Emulator
+.azurite/
+
+
+
+# Storybook
+*storybook.log
+storybook-static/
+.storybook/static/
+
+# Azure/Bicep
+infrastructure/**/*.json
+
+# Deployment logs
+deployment-logs/
+infra-deployment-logs/
+
+# Deployment secrets
+deployment/secrets-*.json
+!deployment/secrets-template.json
+
+
+# keep azure search iac json files
+!/infrastructure/azure_search/*.json
+!/infrastructure/azure_search/**/*.json

@@ -1,0 +1,23 @@
+# Ignore git files
+.git
+.gitignore
+
+# Ignore documentation
+README.md
+*.md
+
+# Ignore development files
+.vscode/
+.idea/
+
+# Ignore build artifacts
+*.exe
+processing-service
+
+# Ignore test files
+*_test.go
+test/
+
+# Ignore temporary files
+*.tmp
+*.log
