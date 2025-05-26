@@ -7,6 +7,9 @@ param buildId string = 'local'
 @description('Container configuration object loaded from containers-config.json')
 param containersConfig object = {}
 
+@description('Skip container apps deployment on first run')
+param skipContainerApps bool = false
+
 @description('The image to use for the frontend container, this will be filled from azd through the parameter file')
 param frontendImage string = ''
 
@@ -151,6 +154,7 @@ module app 'app.bicep' = {
     useManagedIdentity: useManagedIdentity
     createPrivateDnsZone: createPrivateDnsZone
     deployDevelopmentQueue: deployDevelopmentQueue
+    skipContainerApps: skipContainerApps
     applicationIdentityPrincipalId: identity.outputs.principalId
     applicationIdentityClientId: identity.outputs.clientId
     applicationIdentityId: identity.outputs.id
@@ -171,6 +175,7 @@ output AZURE_CONTAINER_REGISTRY_ENDPOINT string = app.outputs.AZURE_CONTAINER_RE
 output AZURE_ENV_NAME string = environmentName
 output AZURE_STORAGE_ACCOUNT string = app.outputs.AZURE_STORAGE_ACCOUNT
 output AZURE_RESOURCE_GROUP string = resourceGroupName
+output RESOURCE_GROUP_ID string = rg.id
 output LOG_LEVEL string = app.outputs.LOG_LEVEL
 output QUEUE_NAME string = deployDevelopmentQueue ? app.outputs.DEV_QUEUE_NAME : app.outputs.QUEUE_NAME
 output OTEL_SERVICE_NAME string = projectName

@@ -4,23 +4,17 @@ metadata:
 pipeline:
   provider: azdo
 infra:
-  path: infrastructure
+  path: infra
 services:
   frontend:
     project: frontend
     host: containerapp
     language: docker
-    docker:
-      path: Dockerfile
   backend:
     project: backend
     host: containerapp
     language: docker
-    docker:
-      path: Dockerfile
   processing-service:
     project: processing-service
     host: containerapp
     language: docker
-    docker:
-      path: Dockerfile

@@ -2,12 +2,15 @@ param buildId string = 'local'
 
 param projectName string = 'river'
 // Create a short, unique suffix, that will be unique to each resource group
-param salt string = substring(uniqueString(resourceGroup().id), 0, 4)
+param salt string = substring(uniqueString(subscription().id, environmentName), 0, 4)
 
 param environmentName string
 
 @description('Container configuration object loaded from containers-config.json')
 param containersConfig object = {}
+
+@description('Skip container apps deployment on first run')
+param skipContainerApps bool = false
 
 param frontendImage string = ''
 param processingImage string = ''
@@ -62,8 +65,7 @@ param vmJumpboxPassword string = ''
 param defaultVmSize string = 'Standard_DS2_v2'
 
 // Container App
-param skipContainerApps bool = false
-param defaultImage string = 'mcr.microsoft.com/dotnet/samples:aspnetapp'
+param defaultImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
 // Simple container configuration approach
 var containers = !empty(containersConfig) && contains(containersConfig, 'containerApps') ? containersConfig.containerApps : {
@@ -148,6 +150,7 @@ var containers = !empty(containersConfig) && contains(containersConfig, 'contain
 
 // Simple container configuration approach - merge defaults with user config
 var defaultContainerConfig = {
+  targetPort: null
   ingress: { external: false, allowInsecure: false }
   scaling: { minReplicas: 1, maxReplicas: 1 }
   resources: { cpu: '1.0', memory: '2Gi' }

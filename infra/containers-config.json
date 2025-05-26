@@ -1,0 +1,219 @@
+{
+  "containerApps": {
+    "frontend": {
+      "image": "",
+      "targetPort": 8080,
+      "ingress": {
+        "external": true,
+        "allowInsecure": false,
+        "corsPolicy": {
+          "allowedOrigins": ["*"],
+          "allowedMethods": ["*"],
+          "allowedHeaders": ["*"],
+          "allowCredentials": true
+        }
+      },
+      "scaling": {
+        "minReplicas": 1,
+        "maxReplicas": 1,
+        "rules": []
+      },
+      "resources": {
+        "cpu": "1.0",
+        "memory": "2Gi"
+      },
+      "probes": [
+        {
+          "type": "Startup",
+          "httpGet": {
+            "path": "/health/startup",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        },
+        {
+          "type": "Readiness",
+          "httpGet": {
+            "path": "/health/readiness",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        },
+        {
+          "type": "Liveness",
+          "httpGet": {
+            "path": "/health/liveness",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        }
+      ],
+      "env": [
+        {
+          "name": "NODE_ENV",
+          "value": "production"
+        }
+      ]
+    },
+    "backend": {
+      "image": "",
+      "targetPort": 8080,
+      "ingress": {
+        "external": false,
+        "allowInsecure": false
+      },
+      "scaling": {
+        "minReplicas": 1,
+        "maxReplicas": 3,
+        "rules": [
+          {
+            "name": "cpu-scaling",
+            "custom": {
+              "type": "cpu",
+              "metadata": {
+                "type": "Utilization",
+                "value": "70"
+              }
+            }
+          }
+        ]
+      },
+      "resources": {
+        "cpu": "1.0",
+        "memory": "2Gi"
+      },
+      "probes": [],
+      "env": [
+        {
+          "name": "ENVIRONMENT",
+          "value": "production"
+        }
+      ]
+    },
+    "processing-service": {
+      "image": "",
+      "targetPort": 8080,
+      "ingress": {
+        "external": false,
+        "allowInsecure": false
+      },
+      "scaling": {
+        "minReplicas": 1,
+        "maxReplicas": 2
+      },
+      "resources": {
+        "cpu": "1.0",
+        "memory": "2Gi"
+      },
+      "probes": [
+        {
+          "type": "Startup",
+          "httpGet": {
+            "path": "/health/startup",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        },
+        {
+          "type": "Readiness",
+          "httpGet": {
+            "path": "/health/readiness",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        },
+        {
+          "type": "Liveness",
+          "httpGet": {
+            "path": "/health/liveness",
+            "port": 8080,
+            "scheme": "HTTP"
+          },
+          "failureThreshold": 3,
+          "initialDelaySeconds": 10,
+          "periodSeconds": 50,
+          "timeoutSeconds": 10
+        }
+      ],
+      "env": []
+    },
+    "mongodb": {
+      "image": "mongo:latest",
+      "targetPort": 27017,
+      "ingress": {
+        "external": false,
+        "allowInsecure": false
+      },
+      "scaling": {
+        "minReplicas": 1,
+        "maxReplicas": 1
+      },
+      "resources": {
+        "cpu": "0.5",
+        "memory": "1Gi"
+      },
+      "probes": [],
+      "env": [],
+      "volumes": [
+        {
+          "name": "mongo-volume",
+          "storageType": "AzureFile",
+          "storageName": "mongo-share",
+          "mountPath": "/data/db"
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "ingress": {
+      "external": false,
+      "allowInsecure": false,
+      "corsPolicy": {
+        "allowedOrigins": ["*"],
+        "allowedMethods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        "allowedHeaders": ["*"],
+        "allowCredentials": true
+      }
+    },
+    "scaling": {
+      "minReplicas": 1,
+      "maxReplicas": 1,
+      "rules": [
+        {
+          "name": "http-requests",
+          "http": {
+            "metadata": {
+              "concurrentRequests": "10"
+            }
+          }
+        }
+      ]
+    },
+    "resources": {
+      "cpu": "1.0",
+      "memory": "2Gi"
+    },
+    "probes": [],
+    "env": []
+  }
+}
