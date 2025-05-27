@@ -86,7 +86,6 @@ param acrName string = 'acr${salt}'
 
 var blobContainerName = 'blob${salt}'
 var enableOidcAuth = false // !empty(oidcIssuerUrl) && !empty(oidcClientId) && !empty(oidcClientSecret)
-param queueName string = 'tasks${salt}'
 param logAnalyticsWorkspaceName string = 'law-${salt}'
 param applicationInsightsName string = 'appi-${salt}'
 

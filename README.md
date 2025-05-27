@@ -1,8 +1,10 @@
-# Azure Container Apps Infrastructure
+# Pizza with Azure Container Apps
 
-This infrastructure uses a JSON-based configuration approach to define containers, making it easier for developers familiar with Docker Compose to manage deployments.
+This project demonstrates JSON-based configuration approach to define containers, making it easier for developers familiar with Docker Compose to manage deployments.
 
 ## Quick Start
+
+Check out the infra-code in the infra folder.
 
 ### 1. Configure Containers
 

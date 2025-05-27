@@ -69,9 +69,6 @@ param usePrivateLinks bool
 param useWorkloadProfiles bool = true
 
 
-@description('Whether to deploy the development queue')
-param deployDevelopmentQueue bool
-
 param applicationIdentityName string = 'app-identity-${salt}'
 
 resource rg 'Microsoft.Resources/resourceGroups@2020-06-01' = {
@@ -80,7 +77,7 @@ resource rg 'Microsoft.Resources/resourceGroups@2020-06-01' = {
   tags: tags
 }
 
-module networkModule 'networks.bicep' = {
+module networkModule 'modules/networks.bicep' = {
   scope: rg
   name: 'networkModule'
   params: {
@@ -109,7 +106,7 @@ param oidcClientSecret string
 
 
 
-module identity 'identity.bicep' = {
+module identity 'modules/identity.bicep' = {
   scope: rg
   name: 'identity'
   params: {
@@ -120,7 +117,7 @@ module identity 'identity.bicep' = {
 }
 
 
-module app 'app.bicep' = {
+module app 'modules/app.bicep' = {
   scope: rg
   name: 'example-app'
   params: {
