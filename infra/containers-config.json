@@ -2,10 +2,10 @@
   "containerApps": {
     "frontend": {
       "image": "",
-      "targetPort": 8080,
       "ingress": {
         "external": true,
         "allowInsecure": false,
+        "targetPort": 8080,
         "corsPolicy": {
           "allowedOrigins": ["*"],
           "allowedMethods": ["*"],
@@ -69,10 +69,10 @@
     },
     "backend": {
       "image": "",
-      "targetPort": 8080,
       "ingress": {
         "external": false,
-        "allowInsecure": false
+        "allowInsecure": false,
+        "targetPort": 8080
       },
       "scaling": {
         "minReplicas": 1,
@@ -104,14 +104,15 @@
     },
     "processing-service": {
       "image": "",
-      "targetPort": 8080,
       "ingress": {
         "external": false,
-        "allowInsecure": false
+        "allowInsecure": false,
+        "targetPort": 8080
       },
       "scaling": {
         "minReplicas": 1,
-        "maxReplicas": 2
+        "maxReplicas": 1,
+        "rules": []
       },
       "resources": {
         "cpu": "1.0",
@@ -159,14 +160,17 @@
     },
     "mongodb": {
       "image": "mongo:latest",
-      "targetPort": 27017,
       "ingress": {
         "external": false,
-        "allowInsecure": false
+        "allowInsecure": false,
+        "transport": "tcp",
+        "targetPort": 27017,
+        "exposedPort": 27017
       },
       "scaling": {
         "minReplicas": 1,
-        "maxReplicas": 1
+        "maxReplicas": 1,
+        "rules": []
       },
       "resources": {
         "cpu": "0.5",
@@ -179,12 +183,12 @@
           "name": "mongo-volume",
           "storageType": "AzureFile",
           "storageName": "mongo-share",
-          "mountPath": "/data/db"
+          "mountPath": "/data/db",
+          "mountOptions": "dir_mode=0777,file_mode=0777,uid=1001,gid=1001,mfsymlinks"
         }
       ]
     }
-  },
-  "defaults": {
+  },  "defaults": {
     "ingress": {
       "external": false,
       "allowInsecure": false,
@@ -213,7 +217,16 @@
       "cpu": "1.0",
       "memory": "2Gi"
     },
-    "probes": [],
-    "env": []
+    "probes": [],    
+    "env": [
+      {
+        "name": "MONGODB_CONNECTION_STRING",
+        "value": "mongodb://mongodb:27017"
+      },
+      {
+        "name": "MONGODB_DATABASE",
+        "value": "pizzadb"
+      }
+    ]
   }
 }

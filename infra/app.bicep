@@ -6,16 +6,14 @@ param salt string = substring(uniqueString(subscription().id, environmentName), 
 
 param environmentName string
 
+// Container definitions injected from parent module
 @description('Container configuration object loaded from containers-config.json')
-param containersConfig object = {}
+param containersConfig object
 
-@description('Skip container apps deployment on first run')
-param skipContainerApps bool = false
+@description('Routing configuration object loaded from routing-config.json')  
+param routingConfig object = {}
 
-param frontendImage string = ''
-param processingImage string = ''
-param backendImage string = ''
-param mongodbImage string = ''
+
 
 
 
@@ -67,121 +65,21 @@ param defaultVmSize string = 'Standard_DS2_v2'
 // Container App
 param defaultImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-// Simple container configuration approach
-var containers = !empty(containersConfig) && contains(containersConfig, 'containerApps') ? containersConfig.containerApps : {
-  frontend: {
-    imageWithTag: skipContainerApps ? defaultImage : frontendImage
-    targetPort: 8080
-    ingress: { external: true }
-    scaling: { minReplicas: 1, maxReplicas: 1 }
-    resources: { cpu: '1.0', memory: '2Gi' }
-    probes: [
-      {
-        type: 'Startup'
-        httpGet: { path: '/health/startup', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-      {
-        type: 'Readiness'
-        httpGet: { path: '/health/readiness', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-      {
-        type: 'Liveness'
-        httpGet: { path: '/health/liveness', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-    ]
-    env: []
-  }
-  'processing-service': {
-    imageWithTag: skipContainerApps ? defaultImage : processingImage
-    targetPort: 8080
-    ingress: { external: false }
-    scaling: { minReplicas: 1, maxReplicas: 2 }
-    resources: { cpu: '1.0', memory: '2Gi' }
-    probes: [
-      {
-        type: 'Startup'
-        httpGet: { path: '/health/startup', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-      {
-        type: 'Readiness'
-        httpGet: { path: '/health/readiness', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-      {
-        type: 'Liveness'
-        httpGet: { path: '/health/liveness', port: 8080, scheme: 'HTTP' }
-        failureThreshold: 3
-        initialDelaySeconds: 10
-        periodSeconds: 50
-        timeoutSeconds: 10
-      }
-    ]
-    env: []
-  }
-  backend: {
-    imageWithTag: skipContainerApps ? defaultImage : backendImage
-    targetPort: 8080
-    ingress: { external: false }
-    scaling: { minReplicas: 1, maxReplicas: 1 }
-    resources: { cpu: '1.0', memory: '2Gi' }
-    probes: []
-    env: []
-  }
-}
+// Create processed containers object
+// Dynamically build containerApps directly from JSON definition
+var rawApps = !empty(containersConfig) && contains(containersConfig, 'containerApps')
+  ? containersConfig.containerApps
+  : {}
 
-// Simple container configuration approach - merge defaults with user config
-var defaultContainerConfig = {
-  targetPort: null
-  ingress: { external: false, allowInsecure: false }
-  scaling: { minReplicas: 1, maxReplicas: 1 }
+var defaultApp = {
+  image: defaultImage
+  targetPort: 8080
+  ingress: { external: false, allowInsecure: false, targetPort: 8080 }
+  scaling: { minReplicas: 1, maxReplicas: 1, rules: [] }
   resources: { cpu: '1.0', memory: '2Gi' }
   probes: []
   env: []
   volumes: []
-}
-
-// Process each container individually for better Bicep compatibility
-var frontendContainer = union(defaultContainerConfig, contains(containers, 'frontend') ? containers.frontend : {}, {
-  imageWithTag: !empty(frontendImage) ? frontendImage : (contains(containers, 'frontend') && contains(containers.frontend, 'image') && !empty(containers.frontend.image) ? containers.frontend.image : defaultImage)
-})
-
-var backendContainer = union(defaultContainerConfig, contains(containers, 'backend') ? containers.backend : {}, {
-  imageWithTag: !empty(backendImage) ? backendImage : (contains(containers, 'backend') && contains(containers.backend, 'image') && !empty(containers.backend.image) ? containers.backend.image : defaultImage)
-})
-
-var processingContainer = union(defaultContainerConfig, contains(containers, 'processing-service') ? containers['processing-service'] : {}, {
-  imageWithTag: !empty(processingImage) ? processingImage : (contains(containers, 'processing-service') && contains(containers['processing-service'], 'image') && !empty(containers['processing-service'].image) ? containers['processing-service'].image : defaultImage)
-})
-
-var mongodbContainer = union(defaultContainerConfig, contains(containers, 'mongodb') ? containers.mongodb : {}, {
-  imageWithTag: !empty(mongodbImage) ? mongodbImage : (contains(containers, 'mongodb') && contains(containers.mongodb, 'image') && !empty(containers.mongodb.image) ? containers.mongodb.image : 'mongo:latest')
-})
-
-// Create processed containers object
-var processedContainers = {
-  frontend: frontendContainer
-  backend: backendContainer
-  'processing-service': processingContainer
-  mongodb: mongodbContainer
 }
 
 param acrName string = 'acr${salt}'
@@ -386,6 +284,11 @@ resource bastionHost 'Microsoft.Network/bastionHosts@2022-01-01' = if (deployJum
 }
 
 param storageAccountName string = 'st${salt}'
+
+// Extract unique storage names from containers that have volumes
+// Only MongoDB has volumes in the current configuration
+var uniqueStorageNames = ['mongo-share']
+
 resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' = {
   name: storageAccountName
   location: location
@@ -441,62 +344,45 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' = {
     }
     supportsHttpsTrafficOnly: true
   }
-  resource blobService 'blobServices' existing = {
-    name: 'default'
-
-    resource container 'containers' = {
-      name: blobContainerName
-    }
-    resource tokenStore 'containers' = {
-      name: 'tokenstore'  // Changed from 'tokenStore' to 'tokenstore'
-    }
-
-  }
-  
-  resource queueServices 'queueServices' existing = {
-    name: 'default'
-  }
 }
 
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-01-01' = {
+  parent: storage
+  name: 'default'
+}
 
-@description('Deploy development queue')
-param deployDevelopmentQueue bool = false
+resource blobContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-01-01' = {
+  parent: blobService
+  name: blobContainerName
+  properties: {}
+}
 
-var devQueueName = '${queueName}dev'
+resource tokenStoreContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-01-01' = {
+  parent: blobService
+  name: 'tokenstore'
+  properties: {}
+}
 
-@description('Queue names')
-var queueNames = deployDevelopmentQueue ? [queueName, devQueueName] : [queueName]
+resource queueServices 'Microsoft.Storage/storageAccounts/queueServices@2023-01-01' = {
+  parent: storage
+  name: 'default'
+}
 
-// Create queues using a loop
-resource queues 'Microsoft.Storage/storageAccounts/queueServices/queues@2022-09-01' = [for queueName in queueNames: {
-  parent: storage::queueServices
-  name: queueName
-}]
+resource fileServices 'Microsoft.Storage/storageAccounts/fileServices@2023-01-01' = {
+  parent: storage
+  name: 'default'
+}
 
-// Create event subscriptions using a loop
-resource blobEventSubscriptions 'Microsoft.EventGrid/eventSubscriptions@2023-06-01-preview' = [for (queueName, index) in queueNames: {
-  name: 'blobEventsSubscription-${queueName}'
-  scope: storage
+// Create Azure File Shares for any declared volumes
+resource fileShares 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-01-01' = [for storageName in uniqueStorageNames: {
+  parent: fileServices
+  name: storageName
   properties: {
-    destination: {
-      endpointType: 'StorageQueue'
-      properties: {
-        resourceId: storage.id
-        queueName: queueName
-        queueMessageTimeToLiveInSeconds: 3600
-      }
-    }
-    filter: {
-      includedEventTypes: [
-        'Microsoft.Storage.BlobCreated'
-        'Microsoft.Storage.BlobDeleted'
-        'Microsoft.Storage.BlobPropertiesUpdated'
-        'Microsoft.Storage.BlobRenamed'
-      ]
-    }
-    eventDeliverySchema: 'CloudEventSchemaV1_0'
+    accessTier: 'TransactionOptimized'
+    shareQuota: 5120 // 5TB default quota
   }
 }]
+
 
 output AZURE_BLOB_STORAGE_ENDPOINT string = storage.properties.primaryEndpoints.blob
 output AZURE_BLOB_CONTAINER_NAME string = blobContainerName
@@ -519,27 +405,8 @@ module blobPrivateEndpoint 'privateEndpoint.bicep' = if (usePrivateLinks) {
     createPrivateDnsZone: createPrivateDnsZone
   }
 }
-var queuePrivateEndpointName = 'ple-${salt}-st-queue'
-module queuePrivateEndpoint 'privateEndpoint.bicep' = if (usePrivateLinks) {
-  name: queuePrivateEndpointName
-  params: {
-    dnsZoneName: 'privatelink.queue.${az.environment().suffixes.storage}'
-    tags: tags
-    groupIds: [
-      'queue'
-    ]
-    location: location
-    name: queuePrivateEndpointName
-    subnetId: privateEndpointSubnetId
-    vnetId: vnetId
-    privateLinkServiceId: storage.id
-    createPrivateDnsZone: createPrivateDnsZone
-  }
-}
 
-var uploadShareName = 'upload${salt}'
-var backendShareName = 'backend${salt}'
-var mongoShareName = 'mongo${salt}'
+// Dynamically derive file shares from JSON volumes - gather all defined volume objects
 
 var filePrivateEndpointName = 'ple-${salt}-st-file'
 module filePrivateEndpoint 'privateEndpoint.bicep' = if (usePrivateLinks) {
@@ -572,7 +439,7 @@ param workloadProfiles array = useWorkloadProfiles
   : []
 
 param containerAppEnvName string = 'env-${salt}'
-resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
+resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
   name: containerAppEnvName
   tags: tags
   location: location
@@ -590,40 +457,32 @@ resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
     }
     workloadProfiles: workloadProfiles
   }
-  resource uploadEnvironmentStorage 'storages' = {
-    name: uploadShareName
-    properties: {
-      azureFile: {
-        accountName: storageAccountName
-        shareName: uploadShareName
-        accessMode: 'ReadWrite'
-        accountKey: storage.listKeys().keys[0].value
-      }
+}
+
+// Dynamically create AzureFile shares for each defined volume
+resource environmentStorage 'Microsoft.App/managedEnvironments/storages@2024-10-02-preview' = [for storageName in uniqueStorageNames: if (length(uniqueStorageNames) > 0) {
+  parent: containerAppEnv
+  name: storageName
+  properties: {
+    azureFile: {
+      accountName: storageAccountName
+      shareName: storageName
+      accessMode: 'ReadWrite'
+      accountKey: storage.listKeys().keys[0].value
     }
   }
-  resource backendEnvironmentStorage 'storages' = {
-    name: backendShareName
-    properties: {
-      azureFile: {
-        accountName: storageAccountName
-        shareName: backendShareName
-        accessMode: 'ReadWrite'
-        accountKey: storage.listKeys().keys[0].value
-      }
-    }
+  dependsOn: [
+    fileShares
+  ]
+}]
+
+// HTTP Routing Configuration - enables path-based routing to eliminate CORS issues
+module httpRoutingModule 'httpRouting.bicep' = if (!empty(routingConfig) && contains(routingConfig, 'httpRouteConfig')) {
+  name: 'httpRouting-${salt}-deployment'
+  params: {
+    containerAppEnvName: containerAppEnv.name
+    routingConfig: routingConfig
   }
-  resource mongoEnvironmentStorage 'storages' = {
-    name: mongoShareName
-    properties: {
-      azureFile: {
-        accountName: storageAccountName
-        shareName: mongoShareName
-        accessMode: 'ReadWrite'
-        accountKey: storage.listKeys().keys[0].value
-      }
-    }
-  }
-  
 }
 
 // to be able to use properties as name, this is on a separate module
@@ -643,11 +502,17 @@ var secrets = [
     }
 ]
 
-var servicesUrlConfig = [for container in items(processedContainers): { 
-  name: '${toUpper(replace(container.key, '-', '_'))}_URL'
-  value: 'https://${container.key}'
-}]
+var containerUrls = [
+  for urlApp in items(rawApps): {    
+     name: '${toUpper(replace(urlApp.key, '-', '_'))}_URL'
+    value: 'https://${urlApp.key}'
+  }
+]
 
+
+
+// Service URLs are now configured directly in each container's environment variables
+// Convention: container name as env variable key, value = container-name + container-app-environment-fqdn
 var credentialsEnv = [
   {
     name: 'AZURE_BLOB_STORAGE_ENDPOINT'
@@ -668,7 +533,6 @@ var credentialsEnv = [
   { name: 'MANAGED_IDENTITY_TENANT'
     value: subscription().tenantId
   }
-
   {
     name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
     value: applicationInsights.properties.ConnectionString
@@ -677,25 +541,9 @@ var credentialsEnv = [
     name: 'LOG_LEVEL'
     value: 'INFO'
   }
-  { 
-    name: 'STORAGE_ACCOUNT_NAME'
-    value: storageAccountName 
-  }
-  { 
-    name: 'QUEUE_NAME'
-    value: queueName 
-  }
-  {
-    name: 'STORAGE_CONTAINER_NAME'
-    value: blobContainerName
-  }
   {
     name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
     value: applicationInsights.properties.ConnectionString
-  }
-  {
-    name: 'USE_MANAGE_IDENTITY'
-    value: useManagedIdentity ? 'true' : 'false'
   }
   {
     name: 'PORT'
@@ -706,18 +554,15 @@ var credentialsEnv = [
       value: applicationIdentityClientId
     }
   {
-      name: 'AZURE_TENANT_ID'
-      value: azureTenantId
-    }
-]
+    name: 'AZURE_TENANT_ID'
+    value: azureTenantId
+  }
+] 
 
-
-resource containerApp 'Microsoft.App/containerApps@2024-03-01' = [
-  for container in items(processedContainers): if (container.value.targetPort != null) {    
-    name: container.key
-    tags: union(tags, {
-      'azd-service-name': container.key
-    })
+resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
+  for (app, index) in items(rawApps): {
+    name: app.key
+    tags: union(tags, { 'azd-service-name': app.key })
     location: location
     identity: {
       type: 'UserAssigned'
@@ -727,165 +572,71 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = [
     }
     properties: {
       managedEnvironmentId: containerAppEnv.id
-      workloadProfileName: useWorkloadProfiles ? 'Dedicated' : null  // Explicitly set the profile name
       configuration: {
-        secrets: secrets
+        ingress: union(
+          defaultApp.ingress,
+          app.value.ingress ?? {}
+        )
         registries: [
           {
             identity: applicationIdentityId
             server: containerRegistry.properties.loginServer
           }
         ]
-        ingress: contains(container.value, 'ingress') && container.value.targetPort != null ? {          external: container.value.ingress.?external ?? false
-          targetPort: container.value.targetPort
-          corsPolicy: container.value.ingress.?corsPolicy != null ? {
-            allowedOrigins: container.value.ingress.corsPolicy.?allowedOrigins ?? ['*']
-            allowedMethods: container.value.ingress.corsPolicy.?allowedMethods ?? ['*']
-            allowedHeaders: container.value.ingress.corsPolicy.?allowedHeaders ?? ['*']
-            exposeHeaders: container.value.ingress.corsPolicy.?exposeHeaders ?? null
-            maxAge: container.value.ingress.corsPolicy.?maxAge ?? 0
-            allowCredentials: container.value.ingress.corsPolicy.?allowCredentials ?? true
-          } : {
-            allowedOrigins: ['*']
-            allowedMethods: ['*']
-            allowedHeaders: ['*']
-            exposeHeaders: null
-            maxAge: 0
-            allowCredentials: true
-          }
-          traffic: [
-            {
-              latestRevision: true
-              weight: 100
-            }
-          ]        } : null
+        secrets: secrets
       }
-      template: {        scale: {
-          minReplicas: container.value.scaling.?minReplicas ?? 1
-          maxReplicas: container.value.scaling.?maxReplicas ?? 1
-          rules: concat([
-            {
-              name: 'http-requests'
-              http: {
-                metadata: {
-                  concurrentRequests: '10'
-                }
-              }
-            }
-          ], container.value.scaling.?rules ?? [])
+      template: {
+        scale: {
+          minReplicas: app.value.scaling.minReplicas ?? defaultApp.scaling.minReplicas
+          maxReplicas: app.value.scaling.maxReplicas ?? defaultApp.scaling.maxReplicas
+          rules: concat(defaultApp.scaling.rules, app.value.scaling.rules ?? [])
         }
         containers: [
           {
-            name: container.key
-            image: empty(container.value.imageWithTag) ? defaultImage : container.value.imageWithTag
-            probes: container.value.?probes ?? []
-            env: union(servicesUrlConfig, credentialsEnv, container.value.?env ?? [], [
-              {
-                name: 'OTEL_RESOURCE_ATTRIBUTES'
-                value: 'service.namespace=${resourceGroup().name},service.instance.id=${projectName}.${container.key}'
-              }
+            name: app.key
+            image: app.value.image != '' ? app.value.image : defaultApp.image
+            probes: app.value.probes ?? defaultApp.probes
+            // Environment variables: shared creds, per-app overrides, telemetry, and URLs for all apps
+            env: union(containerUrls, credentialsEnv,[
+              // Telemetry variables
               {
                 name: 'OTEL_SERVICE_NAME'
-                value: '${projectName}.${container.key}'
-              }
-              { 
-                name:'REDIRECT_URI'
-                value: 'https://${container.key}.${containerAppEnv.properties.defaultDomain}/redirect'
+                value: '${projectName}.${app.key}'
               }
             ])
             resources: {
-              cpu: json(container.value.resources.?cpu ?? '1.0')
-              memory: container.value.resources.?memory ?? '2Gi'
+              cpu: json(app.value.resources.cpu ?? defaultApp.resources.cpu)
+              memory: app.value.resources.memory ?? defaultApp.resources.memory
             }
-            volumeMounts: contains(container.value, 'volumes') ? map(container.value.volumes, volume => {
-              volumeName: volume.name
-              mountPath: volume.mountPath
-            }) : []
+            volumeMounts: [ for vol in app.value.?volumes  ?? []: {
+              volumeName: vol.name
+              mountPath: vol.mountPath
+            } ]
           }
         ]
-        volumes: contains(container.value, 'volumes') ? map(container.value.volumes, volume => {
-          name: volume.name
-          storageType: volume.storageType
-          storageName: volume.storageName
-        }) : []
-      }
+        volumes: [ for vol in app.value.?volumes  ?? []: {
+          name: vol.name
+          storageType: vol.storageType
+          storageName: vol.storageName
+        } ]      }
     }
+    dependsOn: (length(app.value.?volumes ?? []) > 0) ? [
+      environmentStorage
+    ] : []
   }
 ]
 
-// MongoDB Container App - conditional deployment based on configuration
-var mongodbConfig = processedContainers.?mongodb ?? {
-  imageWithTag: empty(mongodbImage) ? 'mongo:latest' : mongodbImage
-  scaling: { minReplicas: 1, maxReplicas: 1 }
-  resources: { cpu: '0.5', memory: '1Gi' }
-  volumes: [
-    {
-      name: 'mongo-volume'
-      storageType: 'AzureFile'
-      storageName: mongoShareName
-      mountPath: '/data/db'
-    }
-  ]
-}
-
-resource containerAppMongo 'Microsoft.App/containerApps@2024-03-01' = if (contains(processedContainers, 'mongodb')) {  
-  name: 'mongodb'
-  tags: union(tags, { 'azd-service-name': 'mongodb' })
-  location: location
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: {
-      '${applicationIdentityId}': {}
-    }
-  }
-  properties: {
-    managedEnvironmentId: containerAppEnv.id
-    configuration: {
-      registries: [
-        {
-          identity: applicationIdentityId
-          server: containerRegistry.properties.loginServer
-        }
-      ]
-    }
-    template: {      scale: {
-        minReplicas: mongodbConfig.scaling.?minReplicas ?? 1
-        maxReplicas: mongodbConfig.scaling.?maxReplicas ?? 1
-        rules: []
-      }
-      containers: [
-        {
-          name: 'mongodb'
-          image: mongodbConfig.imageWithTag
-          resources: {
-            cpu: json(mongodbConfig.resources.?cpu ?? '0.5')
-            memory: mongodbConfig.resources.?memory ?? '1Gi'
-          }
-          volumeMounts: [for volume in mongodbConfig.volumes: {
-            volumeName: volume.name
-            mountPath: volume.mountPath
-          }]
-        }
-      ]
-      volumes: [for volume in mongodbConfig.volumes: {
-        name: volume.name
-        storageType: volume.storageType
-        storageName: volume.storageName
-      }]
-    }
-  }
-}
 
 module authConfigsModule 'authConfigs.bicep' = if (enableOidcAuth) {
   name: 'authConfigsModule'
   params: {
-    containers: processedContainers
+    containers: rawApps
     oidcIssuerUrl: oidcIssuerUrl
     oidcClientId: oidcClientId
     tokenStoreSasSecretName: 'token-store-sas'
   }
   dependsOn: [
-    containerApp
+    containerApps
   ]
 }
 
@@ -978,6 +729,3 @@ output AZURE_STORAGE_ACCOUNT string = storageAccountName
 output LOG_LEVEL string = 'INFO'
 output STORAGE_ACCOUNT_NAME string = storageAccountName
 output STORAGE_CONTAINER_NAME string = blobContainerName
-output QUEUE_NAME string = queueName
-output DEV_QUEUE_NAME string = devQueueName
-

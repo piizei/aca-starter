@@ -11,18 +11,7 @@
     "resourceGroupName": {
       "value": "rg-${AZURE_ENV_NAME}"
     },
-    "frontendImage": {
-      "value": "${SERVICE_FRONTEND_IMAGE_NAME}"
-    },
-    "frontendResourceExists": {
-      "value": "${SERVICE_FRONTEND_RESOURCE_EXISTS}"
-    },
-    "workerImage": {
-      "value": "${SERVICE_WORKER_IMAGE_NAME}"
-    },
-    "workerResourceExists": {
-      "value": "${SERVICE_WORKER_RESOURCE_EXISTS}"
-    },
+  
     "oidcIssuerUrl": {
       "value": "${OIDC_ISSUER_URL}"
     },
@@ -49,9 +38,8 @@
     },
     "newSalt": {
       "value": "${SALT}"
-    },
-    "localPrincipalId": {
+    },    "localPrincipalId": {
       "value": "${LOCAL_PRINCIPAL_ID}"
-    }
+    }   
   }
 }

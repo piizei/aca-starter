@@ -4,24 +4,15 @@ param acrName string = 'acr${salt}'
 @description('Build ID, will be added to the tags of all resources. If not provided, defaults to "local"')
 param buildId string = 'local'
 
+// Container definitions come from parameter (injected via azure.yaml)
+
 @description('Container configuration object loaded from containers-config.json')
-param containersConfig object = {}
+param containersConfig object = json(loadTextContent('containers-config.json'))
+@description('Routing configuration object loaded from routing-config.json')
+param routingConfig object = json(loadTextContent('routing-config.json'))
 
-@description('Skip container apps deployment on first run')
-param skipContainerApps bool = false
-
-@description('The image to use for the frontend container, this will be filled from azd through the parameter file')
-param frontendImage string = ''
 
 param projectName string = 'example-app'
-
-// images for additional container services
-@description('The image to use for the backend container')
-param backendImage string = ''
-@description('The image to use for the processing-service container')
-param processingImage string = ''
-@description('The image to use for the mongodb container')
-param mongodbImage string = 'mongo:latest'
 
 param environmentName string
 param location string
@@ -132,7 +123,7 @@ module identity 'identity.bicep' = {
 module app 'app.bicep' = {
   scope: rg
   name: 'example-app'
-  params: {    
+  params: {
     acrName: acrName
     localPrincipalId: effectiveLocalPrincipalId
     oidcClientId: oidcClientId
@@ -140,10 +131,7 @@ module app 'app.bicep' = {
     oidcIssuerUrl: oidcIssuerUrl
     useWorkloadProfiles: useWorkloadProfiles
     containersConfig: containersConfig
-    frontendImage: frontendImage
-    processingImage: processingImage
-    backendImage: backendImage
-    mongodbImage: mongodbImage
+    routingConfig: routingConfig
     salt: salt
     tags: tags
     publicContainerApps: publicContainerApp
@@ -153,8 +141,7 @@ module app 'app.bicep' = {
     usePrivateLinks: usePrivateLinks
     useManagedIdentity: useManagedIdentity
     createPrivateDnsZone: createPrivateDnsZone
-    deployDevelopmentQueue: deployDevelopmentQueue
-    skipContainerApps: skipContainerApps
+
     applicationIdentityPrincipalId: identity.outputs.principalId
     applicationIdentityClientId: identity.outputs.clientId
     applicationIdentityId: identity.outputs.id
@@ -177,7 +164,6 @@ output AZURE_STORAGE_ACCOUNT string = app.outputs.AZURE_STORAGE_ACCOUNT
 output AZURE_RESOURCE_GROUP string = resourceGroupName
 output RESOURCE_GROUP_ID string = rg.id
 output LOG_LEVEL string = app.outputs.LOG_LEVEL
-output QUEUE_NAME string = deployDevelopmentQueue ? app.outputs.DEV_QUEUE_NAME : app.outputs.QUEUE_NAME
 output OTEL_SERVICE_NAME string = projectName
 output OTEL_RESOURCE_ATTRIBUTES string = 'service.namespace=${resourceGroupName},service.instance.id=${projectName}-local'
 output STORAGE_CONTAINER_NAME string = app.outputs.STORAGE_CONTAINER_NAME

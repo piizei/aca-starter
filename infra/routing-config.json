@@ -1,0 +1,37 @@
+{
+  "httpRouteConfig": {
+    "name": "pizza",
+    "rules": [
+        {
+        "description": "Backend API routes - all /api requests.",
+        "routes": [
+          {
+            "match": {
+              "prefix": "/api"
+            }
+          }
+        ],
+        "targets": [
+          {
+            "containerApp": "backend"
+          }
+        ]
+      },
+      {
+        "description": "Frontend route - serves the main application",
+        "routes": [
+          {
+            "match": {
+              "prefix": "/"
+            }
+          }
+        ],
+        "targets": [
+          {
+            "containerApp": "frontend"
+          }
+        ]
+      }      
+    ]
+  }
+}

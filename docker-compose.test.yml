@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: pizza-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: pizzaapp
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - pizza-network
+
+  backend:
+    build: ./backend
+    container_name: pizza-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URL=mongodb://mongodb:27017/pizzaapp
+      - PROCESSING_SERVICE_URL=http://processing-service:8080
+      - FRONTEND_URL=http://frontend:8080
+    depends_on:
+      - mongodb
+    networks:
+      - pizza-network
+
+  processing-service:
+    build: ./processing-service
+    container_name: pizza-processing
+    ports:
+      - "8080:8080"
+    environment:
+      - BACKEND_URL=http://backend:8000
+      - FRONTEND_URL=http://frontend:8080
+    networks:
+      - pizza-network
+
+  frontend:
+    build: ./frontend
+    container_name: pizza-frontend
+    ports:
+      - "3000:8080"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000
+      - BACKEND_URL=http://backend:8000
+      - PROCESSING_SERVICE_URL=http://processing-service:8080
+    depends_on:
+      - backend
+    networks:
+      - pizza-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  pizza-network:
+    driver: bridge

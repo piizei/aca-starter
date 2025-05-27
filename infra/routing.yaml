@@ -1,0 +1,41 @@
+# Path-Based Routing Configuration
+# This file documents the routing setup for the pizza ordering application
+
+# Frontend Routes (Default/Root)
+# - All requests to / and subdirectories go to frontend
+# - Frontend handles SPA routing internally
+frontend:
+  prefix: "/"
+  target: "frontend"
+  description: "Main application UI - handles all root requests"
+
+# Backend API Routes
+# - All /api/* requests go to backend service
+# - No prefix rewriting needed as backend expects /api paths
+backend:
+  prefix: "/api"
+  target: "backend"
+  description: "Pizza ordering API - handles all /api requests"
+
+# Processing Service Routes
+# - All /processing/* requests go to processing-service
+# - Prefix is rewritten from /processing to /api for the target service
+processing:
+  prefix: "/processingkkkk"
+  target: "processing-service"
+  rewrite: "/api"
+  description: "Order processing service - /processing/* mapped to service /api/*"
+
+# Example URLs after routing:
+# - https://app.example.com/ → frontend
+# - https://app.example.com/about → frontend (SPA routing)
+# - https://app.example.com/api/pizzas → backend /api/pizzas
+# - https://app.example.com/api/orders → backend /api/orders
+# - https://app.example.com/processing/process-order → processing-service /api/process-order
+# - https://app.example.com/processing/estimate-delivery → processing-service /api/estimate-delivery
+
+# Benefits:
+# - Single domain/endpoint for all services
+# - No CORS issues between frontend and backend
+# - Clean separation of concerns
+# - Easy to understand URL structure

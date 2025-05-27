@@ -5,6 +5,9 @@ pipeline:
   provider: azdo
 infra:
   path: infra
+  parameters:
+    containersConfig: "[loadJsonContent('infra/containers-config.json')]"
+    routingConfig: "[loadJsonContent('infra/routing-config.json')]"
 services:
   frontend:
     project: frontend
