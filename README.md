@@ -1,8 +1,29 @@
-# Pizza with Azure Container Apps
+# From Docker Compose / App Service to Azure Container Apps – Pizza Demo 🍕
+
+A no-frills reference for teams that already know docker-compose or have been running multiple containers on **Azure App Service** and now want to switch to **Azure Container Apps (ACA)** with zero guess-work.
+
+## Why Azure Container Apps instead of App Service?
+
+| Docker-Compose / App Service | Azure Container Apps |
+|------------------------------|----------------------|
+| `docker-compose.yml`         | `infra/containers-config.json` |
+| `ports: "3000:3000"`         | `"ingress": { "targetPort": 3000, "external": true }` |
+| `environment:`               | `"env": [ { "name": "VAR", "value": "VAL" } ]` |
+| Horizontal scaling (`--scale`, App Service Plan) | `"scaling": { "minReplicas": 1, "maxReplicas": n }` |
+| Health-checks                | `"probes": [ ... ]` |
+| Mount volumes                | `"volumes": [ { "storageType": "AzureFile", ... } ]` |
+
+ACA sits on top of Kubernetes so you get:
+
+* Revision-based deployments & traffic splitting
+* Per-container autoscaling rules (CPU, HTTP, KEDA–style)
+* Built-in Dapr, Env-level log analytics, managed identity, etc.
+
+## Repository Layout
 
 This project demonstrates JSON-based configuration approach to define containers, making it easier for developers familiar with Docker Compose to manage deployments.
 
-## Quick Start
+## Quick Start (local)
 
 Check out the infra-code in the infra folder.
 
@@ -51,6 +72,68 @@ To add, remove, or modify containers:
 1. Edit `containers-config.json`
 2. Run `azd deploy` or redeploy the Bicep template
 3. The infrastructure will automatically update
+
+## Quick Start (Azure)
+
+```bash
+# Deploy using azd
+azd up
+
+# Or deploy manually with specific parameters
+az deployment sub create \
+  --template-file main.bicep \
+  --parameters @main.parameters.dev.json \
+  --location eastus
+```
+
+## Migration Workflow
+
+1. **Translate docker-compose.yml** → copy each service into `infra/containers-config.json` using the mapping table above.  
+2. **Optional**: remove the old `image` parameter in `azure.yaml`; the JSON file is now the single source of truth.  
+3. **Validate** the Bicep templates:  
+   ```bash
+   az bicep build --file infra/main.bicep
+   ```  
+4. **Deploy**:  
+   ```bash
+   azd up         # one-shot provision & deploy  
+   # or  
+   az deployment sub create \
+     --template-file infra/main.bicep \
+     --parameters @infra/main.parameters.json \
+     --location <region>
+   ```  
+5. **Iterate**: edit the JSON, run `azd deploy`, ACA rolls out a new revision automatically.
+
+## Rule-Based Routing 🚏
+
+The application uses a single public endpoint with **path-based routing** configured in `infra/routing-config.json`.
+
+Example excerpt:
+```json
+{
+  "httpRouteConfig": {
+    "name": "pizza",
+    "rules": [
+      { "routes": [ { "match": { "prefix": "/api" } } ],
+        "targets": [ { "containerApp": "backend" } ] },
+      { "routes": [ { "match": { "prefix": "/" } } ],
+        "targets": [ { "containerApp": "frontend" } ] }
+    ]
+  }
+}
+```
+
+How it works  
+* `/<anything>` → `frontend` (Vue SPA)  
+* `/api/*` → `backend` (FastAPI)  
+* Additional rules can forward traffic to any other Container App without exposing them to the internet (no CORS!).  
+* When `azd up` runs, the `httpRouting.bicep` module attaches these rules to the ACA environment.
+
+To add a new path:
+
+1. Append a rule under `rules` with `match.prefix` and `targets.containerApp`.  
+2. Redeploy (`azd deploy`) – no DNS change required.
 
 ## Configuration Files
 
