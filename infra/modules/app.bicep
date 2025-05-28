@@ -638,11 +638,14 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
           }
         ]
 
-        volumes: [ for vol in app.value.?volumes ?? []: {
-          name: vol.name
-          storageType: vol.storageType
-          storageName: vol.storageName
-        } ]
+        volumes: [ for vol in app.value.?volumes ?? []: union(
+          {
+            name: vol.name
+            storageType: vol.storageType
+            storageName: vol.storageName
+          },
+          contains(vol, 'mountOptions') ? { mountOptions: vol.mountOptions } : {}
+        ) ]
       }
     }
     dependsOn: (length(app.value.?volumes ?? []) > 0) ? [
