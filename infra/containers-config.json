@@ -1,65 +1,9 @@
 {
   "containerApps": {
     "frontend": {
-      "image": "",
       "ingress": {
-        "external": true,
-        "allowInsecure": false,
-        "targetPort": 8080,
-        "corsPolicy": {
-          "allowedOrigins": ["*"],
-          "allowedMethods": ["*"],
-          "allowedHeaders": ["*"],
-          "allowCredentials": true
-        }
-      },
-      "scaling": {
-        "minReplicas": 1,
-        "maxReplicas": 1,
-        "rules": []
-      },
-      "resources": {
-        "cpu": "1.0",
-        "memory": "2Gi"
-      },
-      "probes": [
-        {
-          "type": "Startup",
-          "httpGet": {
-            "path": "/health/startup",
-            "port": 8080,
-            "scheme": "HTTP"
-          },
-          "failureThreshold": 3,
-          "initialDelaySeconds": 10,
-          "periodSeconds": 50,
-          "timeoutSeconds": 10
-        },
-        {
-          "type": "Readiness",
-          "httpGet": {
-            "path": "/health/readiness",
-            "port": 8080,
-            "scheme": "HTTP"
-          },
-          "failureThreshold": 3,
-          "initialDelaySeconds": 10,
-          "periodSeconds": 50,
-          "timeoutSeconds": 10
-        },
-        {
-          "type": "Liveness",
-          "httpGet": {
-            "path": "/health/liveness",
-            "port": 8080,
-            "scheme": "HTTP"
-          },
-          "failureThreshold": 3,
-          "initialDelaySeconds": 10,
-          "periodSeconds": 50,
-          "timeoutSeconds": 10
-        }
-      ],
+        "external": true
+      },  
       "env": [
         {
           "name": "NODE_ENV",
@@ -68,14 +12,7 @@
       ]
     },
     "backend": {
-      "image": "",
-      "ingress": {
-        "external": false,
-        "allowInsecure": false,
-        "targetPort": 8080
-      },
       "scaling": {
-        "minReplicas": 1,
         "maxReplicas": 3,
         "rules": [
           {
@@ -90,11 +27,6 @@
           }
         ]
       },
-      "resources": {
-        "cpu": "1.0",
-        "memory": "2Gi"
-      },
-      "probes": [],
       "env": [
         {
           "name": "ENVIRONMENT",
@@ -103,21 +35,6 @@
       ]
     },
     "processing-service": {
-      "image": "",
-      "ingress": {
-        "external": false,
-        "allowInsecure": false,
-        "targetPort": 8080
-      },
-      "scaling": {
-        "minReplicas": 1,
-        "maxReplicas": 1,
-        "rules": []
-      },
-      "resources": {
-        "cpu": "1.0",
-        "memory": "2Gi"
-      },
       "probes": [
         {
           "type": "Startup",
@@ -155,29 +72,20 @@
           "periodSeconds": 50,
           "timeoutSeconds": 10
         }
-      ],
-      "env": []
+      ]
     },
     "mongodb": {
       "image": "mongo:latest",
       "ingress": {
         "external": false,
-        "allowInsecure": false,
         "transport": "tcp",
         "targetPort": 27017,
         "exposedPort": 27017
-      },
-      "scaling": {
-        "minReplicas": 1,
-        "maxReplicas": 1,
-        "rules": []
       },
       "resources": {
         "cpu": "0.5",
         "memory": "1Gi"
       },
-      "probes": [],
-      "env": [],
       "volumes": [
         {
           "name": "mongo-volume",
@@ -188,8 +96,10 @@
         }
       ]
     }
-  },  "defaults": {
+  },
+  "defaults": {
     "ingress": {
+      "targetPort": 8080,
       "external": false,
       "allowInsecure": false,
       "corsPolicy": {
@@ -217,7 +127,7 @@
       "cpu": "1.0",
       "memory": "2Gi"
     },
-    "probes": [],    
+    "probes": [],
     "env": [
       {
         "name": "MONGODB_CONNECTION_STRING",

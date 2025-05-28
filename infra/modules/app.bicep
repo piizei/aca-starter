@@ -526,10 +526,11 @@ var credentialsEnv = [
     value: projectName
   }
   {
-    name: 'AZURE_CLIENT_ID' 
+    name: 'AZURE_CLIENT_ID'
     value: applicationIdentityClientId
   }
-  { name: 'MANAGED_IDENTITY_TENANT'
+  {
+    name: 'MANAGED_IDENTITY_TENANT'
     value: subscription().tenantId
   }
   {
@@ -541,17 +542,13 @@ var credentialsEnv = [
     value: 'INFO'
   }
   {
-    name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-    value: applicationInsights.properties.ConnectionString
-  }
-  {
     name: 'PORT'
     value: '8080'
   }
   {
-      name: 'MANAGED_IDENTITY_CLIENT_ID'
-      value: applicationIdentityClientId
-    }
+    name: 'MANAGED_IDENTITY_CLIENT_ID'
+    value: applicationIdentityClientId
+  }
   {
     name: 'AZURE_TENANT_ID'
     value: azureTenantId
@@ -585,39 +582,68 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
         secrets: secrets
       }
       template: {
+        // ---- SAFE SCALING MERGE ----
         scale: {
-          minReplicas: app.value.scaling.minReplicas ?? defaultApp.scaling.minReplicas
-          maxReplicas: app.value.scaling.maxReplicas ?? defaultApp.scaling.maxReplicas
-          rules: concat(defaultApp.scaling.rules, app.value.scaling.rules ?? [])
+          minReplicas: contains(app.value, 'scaling') && contains(app.value.scaling, 'minReplicas')
+            ? app.value.scaling.minReplicas
+            : defaultApp.scaling.minReplicas
+          maxReplicas: contains(app.value, 'scaling') && contains(app.value.scaling, 'maxReplicas')
+            ? app.value.scaling.maxReplicas
+            : defaultApp.scaling.maxReplicas
+          rules: concat(
+            defaultApp.scaling.rules,
+            (contains(app.value, 'scaling') && contains(app.value.scaling, 'rules'))
+              ? app.value.scaling.rules
+              : []
+          )
         }
+
         containers: [
           {
             name: app.key
-            image: app.value.image != '' ? app.value.image : defaultApp.image
+            // ---- SAFE IMAGE PICK ----
+            image: contains(app.value, 'image') && app.value.image != ''
+              ? app.value.image
+              : defaultApp.image
+
             probes: app.value.probes ?? defaultApp.probes
-            // Environment variables: shared creds, per-app overrides, telemetry, and URLs for all apps
-            env: union(containerUrls, credentialsEnv,[
-              // Telemetry variables
-              {
-                name: 'OTEL_SERVICE_NAME'
-                value: '${projectName}.${app.key}'
-              }
-            ])
+
+            // ---- ENVIRONMENT VARIABLES (merge defaults + per-app) ----
+            env: concat(
+              containerUrls,
+              credentialsEnv,
+              (contains(app.value, 'env') ? app.value.env : []),
+              [
+                {
+                  name: 'OTEL_SERVICE_NAME'
+                  value: '${projectName}.${app.key}'
+                }
+              ]
+            )
+
+            // ---- RESOURCES (merge defaults + per-app) ----
             resources: {
-              cpu: json(app.value.resources.cpu ?? defaultApp.resources.cpu)
-              memory: app.value.resources.memory ?? defaultApp.resources.memory
+              cpu: contains(app.value, 'resources') && contains(app.value.resources, 'cpu')
+                ? json(app.value.resources.cpu)
+                : json(defaultApp.resources.cpu)
+              memory: contains(app.value, 'resources') && contains(app.value.resources, 'memory')
+                ? app.value.resources.memory
+                : defaultApp.resources.memory
             }
+
             volumeMounts: [ for vol in app.value.?volumes  ?? []: {
               volumeName: vol.name
               mountPath: vol.mountPath
             } ]
           }
         ]
-        volumes: [ for vol in app.value.?volumes  ?? []: {
+
+        volumes: [ for vol in app.value.?volumes ?? []: {
           name: vol.name
           storageType: vol.storageType
           storageName: vol.storageName
-        } ]      }
+        } ]
+      }
     }
     dependsOn: (length(app.value.?volumes ?? []) > 0) ? [
       environmentStorage
