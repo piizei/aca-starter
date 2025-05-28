@@ -105,7 +105,8 @@
         }
       ]
     }
-  },  "defaults": {
+  },  
+  "defaults": {
     "ingress": {
       "external": false,
       "allowInsecure": false,
