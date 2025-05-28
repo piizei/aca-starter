@@ -71,14 +71,28 @@ var rawApps = !empty(containersConfig) && contains(containersConfig, 'containerA
   ? containersConfig.containerApps
   : {}
 
+// Extract defaults from containers config
+var configDefaults = !empty(containersConfig) && contains(containersConfig, 'defaults')
+  ? containersConfig.defaults
+  : {}
+
 var defaultApp = {
   image: defaultImage
   targetPort: 8080
-  ingress: { external: false, allowInsecure: false, targetPort: 8080 }
-  scaling: { minReplicas: 1, maxReplicas: 1, rules: [] }
-  resources: { cpu: '1.0', memory: '2Gi' }
-  probes: []
-  env: []
+  ingress: union(
+    { external: false, allowInsecure: false, targetPort: 8080 },
+    configDefaults.?ingress ?? {}
+  )
+  scaling: union(
+    { minReplicas: 1, maxReplicas: 1, rules: [] },
+    configDefaults.?scaling ?? {}
+  )
+  resources: union(
+    { cpu: '1.0', memory: '2Gi' },
+    configDefaults.?resources ?? {}
+  )
+  probes: configDefaults.?probes ?? []
+  env: configDefaults.?env ?? []
   volumes: []
 }
 
@@ -569,10 +583,10 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
     properties: {
       managedEnvironmentId: containerAppEnv.id
       configuration: {
-        ingress: union(
-          defaultApp.ingress,
-          app.value.ingress ?? {}
-        )
+        // Handle ingress - use entire default if not specified
+        ingress: contains(app.value, 'ingress')
+          ? union(defaultApp.ingress, app.value.ingress)
+          : defaultApp.ingress
         registries: [
           {
             identity: applicationIdentityId
@@ -582,21 +596,17 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
         secrets: secrets
       }
       template: {
-        // ---- SAFE SCALING MERGE ----
-        scale: {
-          minReplicas: contains(app.value, 'scaling') && contains(app.value.scaling, 'minReplicas')
-            ? app.value.scaling.minReplicas
-            : defaultApp.scaling.minReplicas
-          maxReplicas: contains(app.value, 'scaling') && contains(app.value.scaling, 'maxReplicas')
-            ? app.value.scaling.maxReplicas
-            : defaultApp.scaling.maxReplicas
-          rules: concat(
-            defaultApp.scaling.rules,
-            (contains(app.value, 'scaling') && contains(app.value.scaling, 'rules'))
-              ? app.value.scaling.rules
-              : []
-          )
-        }
+        // Handle scaling - use entire default if not specified
+        scale: contains(app.value, 'scaling')
+          ? {
+              minReplicas: app.value.scaling.?minReplicas ?? defaultApp.scaling.minReplicas
+              maxReplicas: app.value.scaling.?maxReplicas ?? defaultApp.scaling.maxReplicas
+              rules: concat(
+                defaultApp.scaling.rules,
+                app.value.scaling.?rules ?? []
+              )
+            }
+          : defaultApp.scaling
 
         containers: [
           {
@@ -606,13 +616,17 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
               ? app.value.image
               : defaultApp.image
 
-            probes: app.value.probes ?? defaultApp.probes
+            // Handle probes - use entire default if not specified
+            probes: contains(app.value, 'probes')
+              ? app.value.probes
+              : defaultApp.probes
 
             // ---- ENVIRONMENT VARIABLES (merge defaults + per-app) ----
             env: concat(
               containerUrls,
               credentialsEnv,
-              (contains(app.value, 'env') ? app.value.env : []),
+              defaultApp.env,
+              contains(app.value, 'env') ? app.value.env : [],
               [
                 {
                   name: 'OTEL_SERVICE_NAME'
@@ -621,15 +635,20 @@ resource containerApps 'Microsoft.App/containerApps@2024-10-02-preview' = [
               ]
             )
 
-            // ---- RESOURCES (merge defaults + per-app) ----
-            resources: {
-              cpu: contains(app.value, 'resources') && contains(app.value.resources, 'cpu')
-                ? json(app.value.resources.cpu)
-                : json(defaultApp.resources.cpu)
-              memory: contains(app.value, 'resources') && contains(app.value.resources, 'memory')
-                ? app.value.resources.memory
-                : defaultApp.resources.memory
-            }
+            // Handle resources - use entire default if not specified
+            resources: contains(app.value, 'resources')
+              ? {
+                  cpu: contains(app.value.resources, 'cpu')
+                    ? json(app.value.resources.cpu)
+                    : json(defaultApp.resources.cpu)
+                  memory: contains(app.value.resources, 'memory')
+                    ? app.value.resources.memory
+                    : defaultApp.resources.memory
+                }
+              : {
+                  cpu: json(defaultApp.resources.cpu)
+                  memory: defaultApp.resources.memory
+                }
 
             volumeMounts: [ for vol in app.value.?volumes  ?? []: {
               volumeName: vol.name

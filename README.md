@@ -2,6 +2,8 @@
 
 A no-frills reference for teams that already know docker-compose or have been running multiple containers on **Azure App Service** and now want to switch to **Azure Container Apps (ACA)** with zero guess-work.
 
+Did you know Docker compose support in Azure App Service is deprecated?
+
 ## Why Azure Container Apps instead of App Service?
 
 | Docker-Compose / App Service | Azure Container Apps |
@@ -86,6 +88,9 @@ az deployment sub create \
   --location eastus
 ```
 
+## Why not just ADZ  init?
+You know AZD can create the infra (terraform/bicep) for you? You dont actually have use this repo for that. But there are pros/cons. The AZD init created infra is not as dynamic (can be good or bad), and its not as hardened as this (again can be good/bad).
+
 ## Migration Workflow
 
 1. **Translate docker-compose.yml** → copy each service into `infra/containers-config.json` using the mapping table above.  
@@ -106,6 +111,8 @@ az deployment sub create \
 5. **Iterate**: edit the JSON, run `azd deploy`, ACA rolls out a new revision automatically.
 
 ## Rule-Based Routing 🚏
+
+ACA has rule-based routing, so no need to deploy nginx reverse-proxy container (but you can if you really want to).
 
 The application uses a single public endpoint with **path-based routing** configured in `infra/routing-config.json`.
 

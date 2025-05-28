@@ -65,7 +65,7 @@ param tags object = {
 }
 
 @description('Whether to use private links for the river')
-param usePrivateLinks bool
+param usePrivateLinks bool = true
 param useWorkloadProfiles bool = true
 
 
